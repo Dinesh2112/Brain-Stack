@@ -1,15 +1,45 @@
 import { Request, Response } from 'express';
+import { z } from 'zod';
 import { parserService } from '../services/parser.service';
 import { generatorService } from '../services/generator.service';
 
+const difficultySchema = z.enum(['EASY', 'MEDIUM', 'HARD']).default('MEDIUM');
+const countSchema = z.coerce.number().int().min(1).max(50).default(5);
+
+const topicRequestSchema = z.object({
+    topic: z.string().trim().min(1, 'Topic is required').max(200),
+    difficulty: difficultySchema,
+    count: countSchema,
+});
+
+const urlRequestSchema = z.object({
+    url: z.string().trim().url('Valid URL is required').refine(
+        (val) => val.startsWith('http://') || val.startsWith('https://'),
+        'URL must use http or https'
+    ),
+    difficulty: difficultySchema,
+    count: countSchema,
+});
+
+const fileOptionsSchema = z.object({
+    difficulty: difficultySchema,
+    count: countSchema,
+});
+
 export class MCQController {
     async generateFromTopic(req: Request, res: Response) {
-        const { topic, difficulty, count } = req.body;
-        if (!topic) return res.status(400).json({ success: false, error: "Topic is required" });
+        const parsed = topicRequestSchema.safeParse(req.body);
+        if (!parsed.success) {
+            return res.status(400).json({
+                success: false,
+                error: parsed.error.issues[0]?.message || 'Topic is required'
+            });
+        }
+        const { topic, difficulty, count } = parsed.data;
 
         try {
             const content = `The topic is ${topic}. Please generate accurate and high-quality MCQs covering key concepts, definitions, and applications related to this topic.`;
-            const mcqs = await generatorService.generateMCQs(content, count || 5, difficulty || "MEDIUM");
+            const mcqs = await generatorService.generateMCQs(content, count, difficulty);
             res.json({ success: true, mcqs });
         } catch (error: any) {
             res.status(500).json({ success: false, error: error.message });
@@ -17,12 +47,18 @@ export class MCQController {
     }
 
     async generateFromURL(req: Request, res: Response) {
-        const { url, difficulty, count } = req.body;
-        if (!url) return res.status(400).json({ success: false, error: "URL is required" });
+        const parsed = urlRequestSchema.safeParse(req.body);
+        if (!parsed.success) {
+            return res.status(400).json({
+                success: false,
+                error: parsed.error.issues[0]?.message || 'Valid URL is required'
+            });
+        }
+        const { url, difficulty, count } = parsed.data;
 
         try {
             const content = await parserService.parseWebsite(url);
-            const mcqs = await generatorService.generateMCQs(content, count || 5, difficulty || "MEDIUM");
+            const mcqs = await generatorService.generateMCQs(content, count, difficulty);
             res.json({ success: true, mcqs });
         } catch (error: any) {
             res.status(500).json({ success: false, error: error.message });
@@ -30,7 +66,14 @@ export class MCQController {
     }
 
     async generateFromFile(req: Request, res: Response) {
-        const { difficulty, count } = req.body;
+        const parsed = fileOptionsSchema.safeParse(req.body);
+        if (!parsed.success) {
+            return res.status(400).json({
+                success: false,
+                error: parsed.error.issues[0]?.message || 'Invalid file generation options'
+            });
+        }
+        const { difficulty, count } = parsed.data;
         const file = req.file;
         if (!file) return res.status(400).json({ success: false, error: "No file uploaded" });
 
@@ -49,7 +92,7 @@ export class MCQController {
                 content = content.substring(0, 30000); // Temporary limit for basic version
             }
 
-            const mcqs = await generatorService.generateMCQs(content, count || 5, difficulty || "MEDIUM");
+            const mcqs = await generatorService.generateMCQs(content, count, difficulty);
             res.json({ success: true, mcqs });
         } catch (error: any) {
             console.error("Controller Error:", error);

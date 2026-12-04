@@ -4,8 +4,8 @@ import dotenv from "dotenv";
 dotenv.config();
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || "");
-const PRIMARY_MODEL = "gemini-1.5-flash";
-const FALLBACK_MODEL = "gemini-1.5-flash-latest";
+const PRIMARY_MODEL = "gemini-2.5-flash";
+const FALLBACK_MODEL = "gemini-2.0-flash";
 
 export interface MCQ {
     question: string;
@@ -47,8 +47,9 @@ export class GeminiService {
 
     async generateMCQs(content: string, count: number = 5, difficulty: string = "MEDIUM", retryCount: number = 2): Promise<MCQ[]> {
         // Use the current model or initialize it
-        const currentModel = this.model || this.getModel(retryCount === 0);
-        console.log(`[GEMINI] Generating MCQs with model: ${PRIMARY_MODEL}...`);
+        const useFallback = retryCount === 0;
+        const currentModel = this.model || this.getModel(useFallback);
+        console.log(`[GEMINI] Generating MCQs with model: ${useFallback ? FALLBACK_MODEL : PRIMARY_MODEL}...`);
         const processedContent = this.chunkContent(content);
 
         const prompt = `

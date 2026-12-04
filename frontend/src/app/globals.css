@@ -2,14 +2,14 @@
 
 :root {
   --background: #050505;
-  --foreground: #e5e7eb;
+  --foreground: #ffffff;
   
   --brand-prime: #ccff00; /* Cyber Lime */
   --brand-secondary: #00f0ff;
   --brand-surface: #0f1115;
-  --foreground: #ffffff;
   --accent: #FFB000; /* Vivid Amber - More unique than generic AI Green */
   --accent-secondary: #00f0ff;
+  --accent-gradient: linear-gradient(135deg, #FFB000 0%, #00f0ff 100%);
   --card-bg: #0a0a0a; /* More solid background */
   --card-border: rgba(255, 255, 255, 0.08); /* Stronger border */
   --glass-bg: rgba(10, 10, 10, 0.95); /* High opacity for solid feel */

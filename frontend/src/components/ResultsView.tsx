@@ -3,15 +3,12 @@
 import React, { useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-    Clock,
     RotateCcw,
     Home,
     CheckCircle2,
     XCircle,
     TrendingUp,
     Award,
-    Activity,
-    FileText,
     Zap,
     Target,
     Trophy,
@@ -25,7 +22,6 @@ import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 import confetti from 'canvas-confetti';
 import {
-    BarChart,
     Bar,
     XAxis,
     YAxis,
@@ -103,7 +99,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({ finalMcqs, totalTime, 
                 if (m.isCorrect) map[diff].correct++;
             }
         });
-        return Object.entries(map).filter(([_, d]) => d.total > 0).map(([name, data]) => ({
+        return Object.entries(map).filter(([, d]) => d.total > 0).map(([name, data]) => ({
             name,
             score: Math.round((data.correct / data.total) * 100) || 0,
             total: data.total,
@@ -307,10 +303,13 @@ export const ResultsView: React.FC<ResultsViewProps> = ({ finalMcqs, totalTime, 
                                             fontWeight: '600',
                                             padding: '12px 16px',
                                         }}
-                                        formatter={(value: any, name: any, props: any) => [
-                                            `${props.payload.score}% Accuracy (${props.payload.total} Qs)`,
-                                            name
-                                        ]}
+                                        formatter={(_value, name, props) => {
+                                            const payload = (props as { payload?: { score?: number; total?: number } })?.payload;
+                                            return [
+                                                `${payload?.score ?? 0}% Accuracy (${payload?.total ?? 0} Qs)`,
+                                                String(name ?? '')
+                                            ];
+                                        }}
                                     />
                                 </PieChart>
                             </ResponsiveContainer>
@@ -554,7 +553,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({ finalMcqs, totalTime, 
                                                 key={oIdx}
                                                 className={cn(
                                                     "flex items-center gap-5 p-6 rounded-2xl border-2 transition-all duration-300",
-                                                    isCorrect ? "bg-[#FFB0000a] border-[#FFB000]] border-2 text-[#FFB000]" :
+                                                    isCorrect ? "bg-[#FFB0000a] border-[#FFB000] text-[#FFB000]" :
                                                         isUserChoice ? "bg-red-500/[0.05] border-red-500/30 text-red-400" :
                                                             "bg-black/40 border-white/[0.05] text-gray-600"
                                                 )}
@@ -583,7 +582,7 @@ export const ResultsView: React.FC<ResultsViewProps> = ({ finalMcqs, totalTime, 
                                         <span className="text-[10px] font-black uppercase tracking-[0.4em] text-gray-600 group-hover/explanation:text-[#FFB000] transition-colors">Analytical Breakdown</span>
                                     </div>
                                     <p className="text-gray-400 text-sm leading-relaxed font-medium italic">
-                                        "{finalMcqs[selectedAuditIdx].explanation}"
+                                        &quot;{finalMcqs[selectedAuditIdx].explanation}&quot;
                                     </p>
                                 </div>
                             </motion.div>

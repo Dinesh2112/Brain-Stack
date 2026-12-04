@@ -1,19 +1,15 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { motion } from 'framer-motion';
 import {
-    Clock,
     CheckCircle2,
-    XCircle,
     ArrowRight,
     ArrowLeft,
     Timer,
     Volume2,
     VolumeX,
-    Target,
-    Trophy,
-    Layout
+    Target
 } from 'lucide-react';
 import { MCQ } from '../types/mcq';
 import { clsx, type ClassValue } from 'clsx';
@@ -35,6 +31,7 @@ export const QuizView: React.FC<QuizViewProps> = ({ mcqs, durationMinutes, onFin
     const [answers, setAnswers] = useState<Record<number, string>>({});
     const [timeLeft, setTimeLeft] = useState(durationMinutes * 60);
     const [isVoiceOn, setIsVoiceOn] = useState(false);
+    const hasAutoSubmittedRef = useRef(false);
 
     useEffect(() => {
         const timer = setInterval(() => {
@@ -51,21 +48,32 @@ export const QuizView: React.FC<QuizViewProps> = ({ mcqs, durationMinutes, onFin
         setAnswers({ ...answers, [currentIndex]: answer });
     };
 
-    const handleNext = () => {
-        if (currentIndex < mcqs.length - 1) {
-            setCurrentIndex(currentIndex + 1);
-        } else {
-            handleComplete();
+    const handleComplete = useCallback(() => {
+        if (typeof window !== 'undefined' && window.speechSynthesis) {
+            window.speechSynthesis.cancel();
         }
-    };
-
-    const handleComplete = () => {
         const finalMcqs = mcqs.map((m, idx) => ({
             ...m,
             userAnswer: answers[idx],
             isCorrect: answers[idx] === m.correctAnswer
         }));
         onFinish(finalMcqs, (durationMinutes * 60) - timeLeft);
+    }, [answers, durationMinutes, mcqs, onFinish, timeLeft]);
+
+    useEffect(() => {
+        if (timeLeft === 0 && !hasAutoSubmittedRef.current) {
+            hasAutoSubmittedRef.current = true;
+            handleComplete();
+        }
+    }, [timeLeft, handleComplete]);
+
+    const handleNext = () => {
+        if (currentIndex < mcqs.length - 1) {
+            setCurrentIndex(currentIndex + 1);
+        } else {
+            hasAutoSubmittedRef.current = true;
+            handleComplete();
+        }
     };
 
     const formatTime = (seconds: number) => {
@@ -74,21 +82,25 @@ export const QuizView: React.FC<QuizViewProps> = ({ mcqs, durationMinutes, onFin
         return `${m}:${s < 10 ? '0' : ''}${s}`;
     };
 
-    const speakQuestion = () => {
-        if (!window.speechSynthesis) return;
-        window.speechSynthesis.cancel();
+    useEffect(() => {
+        if (!isVoiceOn || typeof window === 'undefined' || !window.speechSynthesis) {
+            if (typeof window !== 'undefined' && window.speechSynthesis) {
+                window.speechSynthesis.cancel();
+            }
+            return;
+        }
         const currentQ = mcqs[currentIndex];
+        if (!currentQ) return;
+        window.speechSynthesis.cancel();
         const text = `Question ${currentIndex + 1}. ${currentQ.question}. Your options are: ${currentQ.options.join(', ')}`;
         const utterance = new SpeechSynthesisUtterance(text);
         utterance.rate = 0.9;
         window.speechSynthesis.speak(utterance);
-    };
 
-    useEffect(() => {
-        if (isVoiceOn) {
-            speakQuestion();
-        }
-    }, [currentIndex, isVoiceOn]);
+        return () => {
+            window.speechSynthesis.cancel();
+        };
+    }, [currentIndex, isVoiceOn, mcqs]);
 
     return (
         <div className="w-full max-w-5xl mx-auto px-4">
@@ -197,7 +209,7 @@ export const QuizView: React.FC<QuizViewProps> = ({ mcqs, durationMinutes, onFin
 
                     <div className="flex items-center justify-between pt-4">
                         <div className="text-[10px] font-black uppercase tracking-widest text-gray-700">
-                            Keep going! You're doing great.
+                            Keep going! You&apos;re doing great.
                         </div>
                         <button
                             onClick={handleNext}

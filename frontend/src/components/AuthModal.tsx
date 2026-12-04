@@ -6,7 +6,6 @@ import {
     Mail,
     Lock,
     X,
-    ArrowRight,
     Chrome,
     Shield
 } from 'lucide-react';
@@ -46,11 +45,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
             if (response.data.success) {
                 localStorage.setItem('token', response.data.token);
                 localStorage.setItem('user', JSON.stringify(response.data.user));
+                window.dispatchEvent(new Event('auth-change'));
                 onClose();
-                window.location.reload();
             }
-        } catch (err: any) {
-            setError(err.response?.data?.error || 'Authentication failed');
+        } catch (err: unknown) {
+            if (axios.isAxiosError(err)) {
+                setError((err.response?.data as { error?: string } | undefined)?.error || 'Authentication failed');
+            } else if (err instanceof Error) {
+                setError(err.message);
+            } else {
+                setError('Authentication failed');
+            }
         } finally {
             setIsLoading(false);
         }
@@ -62,25 +67,25 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
         try {
             if (provider === 'Google') {
                 const result = await signInWithPopup(auth, googleProvider);
-                const user = result.user;
+                const idToken = await result.user.getIdToken();
+                const rawApiBase = (process.env.NEXT_PUBLIC_API_BASE || 'http://localhost:5001').replace('/api/mcq', '');
+                const API_BASE = rawApiBase.replace(/\/+$/, '');
 
-                const loggedInUser = {
-                    id: user.uid,
-                    email: user.email,
-                    name: user.displayName || 'Google User',
-                };
-
-                localStorage.setItem('token', await user.getIdToken());
-                localStorage.setItem('user', JSON.stringify(loggedInUser));
-
-                onClose();
-                window.location.reload();
+                const response = await axios.post(`${API_BASE}/api/auth/google`, { idToken });
+                if (response.data.success) {
+                    localStorage.setItem('token', response.data.token);
+                    localStorage.setItem('user', JSON.stringify(response.data.user));
+                    window.dispatchEvent(new Event('auth-change'));
+                    onClose();
+                } else {
+                    throw new Error(response.data.error || 'Google authentication failed.');
+                }
             } else {
                 setError("GitHub integration is pending.");
             }
-        } catch (err: any) {
+        } catch (err: unknown) {
             console.error('Social Login Error:', err);
-            setError(err.message || 'Social authentication failed.');
+            setError(err instanceof Error ? err.message : 'Social authentication failed.');
         } finally {
             setIsLoading(false);
         }

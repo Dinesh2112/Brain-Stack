@@ -3,5 +3,10 @@ node_modules
 .env
 
 /generated/prisma
-
 /src/generated/prisma
+
+# Logs and debug artifacts
+*.log
+prisma-error.txt
+test_output.txt
+models.json

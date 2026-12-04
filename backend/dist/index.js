@@ -68,7 +68,8 @@ app.use('/api/auth', auth_routes_1.default);
 app.get('/', async (req, res) => {
     try {
         // Simple health check for DB
-        await (req.app.get('prisma') || Promise.resolve().then(() => __importStar(require('./services/prisma.service'))).then(m => m.default)).$connect();
+        const prismaInstance = req.app.get('prisma') || (await Promise.resolve().then(() => __importStar(require('./services/prisma.service')))).default;
+        await prismaInstance.$connect();
         res.json({
             name: 'BrainStack AI Assessment Engine',
             status: 'Operational',

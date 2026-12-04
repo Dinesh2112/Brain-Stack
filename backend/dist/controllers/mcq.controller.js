@@ -1,16 +1,38 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.mcqController = exports.MCQController = void 0;
+const zod_1 = require("zod");
 const parser_service_1 = require("../services/parser.service");
 const generator_service_1 = require("../services/generator.service");
+const difficultySchema = zod_1.z.enum(['EASY', 'MEDIUM', 'HARD']).default('MEDIUM');
+const countSchema = zod_1.z.coerce.number().int().min(1).max(50).default(5);
+const topicRequestSchema = zod_1.z.object({
+    topic: zod_1.z.string().trim().min(1, 'Topic is required').max(200),
+    difficulty: difficultySchema,
+    count: countSchema,
+});
+const urlRequestSchema = zod_1.z.object({
+    url: zod_1.z.string().trim().url('Valid URL is required').refine((val) => val.startsWith('http://') || val.startsWith('https://'), 'URL must use http or https'),
+    difficulty: difficultySchema,
+    count: countSchema,
+});
+const fileOptionsSchema = zod_1.z.object({
+    difficulty: difficultySchema,
+    count: countSchema,
+});
 class MCQController {
     async generateFromTopic(req, res) {
-        const { topic, difficulty, count } = req.body;
-        if (!topic)
-            return res.status(400).json({ success: false, error: "Topic is required" });
+        const parsed = topicRequestSchema.safeParse(req.body);
+        if (!parsed.success) {
+            return res.status(400).json({
+                success: false,
+                error: parsed.error.issues[0]?.message || 'Topic is required'
+            });
+        }
+        const { topic, difficulty, count } = parsed.data;
         try {
             const content = `The topic is ${topic}. Please generate accurate and high-quality MCQs covering key concepts, definitions, and applications related to this topic.`;
-            const mcqs = await generator_service_1.generatorService.generateMCQs(content, count || 5, difficulty || "MEDIUM");
+            const mcqs = await generator_service_1.generatorService.generateMCQs(content, count, difficulty);
             res.json({ success: true, mcqs });
         }
         catch (error) {
@@ -18,12 +40,17 @@ class MCQController {
         }
     }
     async generateFromURL(req, res) {
-        const { url, difficulty, count } = req.body;
-        if (!url)
-            return res.status(400).json({ success: false, error: "URL is required" });
+        const parsed = urlRequestSchema.safeParse(req.body);
+        if (!parsed.success) {
+            return res.status(400).json({
+                success: false,
+                error: parsed.error.issues[0]?.message || 'Valid URL is required'
+            });
+        }
+        const { url, difficulty, count } = parsed.data;
         try {
             const content = await parser_service_1.parserService.parseWebsite(url);
-            const mcqs = await generator_service_1.generatorService.generateMCQs(content, count || 5, difficulty || "MEDIUM");
+            const mcqs = await generator_service_1.generatorService.generateMCQs(content, count, difficulty);
             res.json({ success: true, mcqs });
         }
         catch (error) {
@@ -31,7 +58,14 @@ class MCQController {
         }
     }
     async generateFromFile(req, res) {
-        const { difficulty, count } = req.body;
+        const parsed = fileOptionsSchema.safeParse(req.body);
+        if (!parsed.success) {
+            return res.status(400).json({
+                success: false,
+                error: parsed.error.issues[0]?.message || 'Invalid file generation options'
+            });
+        }
+        const { difficulty, count } = parsed.data;
         const file = req.file;
         if (!file)
             return res.status(400).json({ success: false, error: "No file uploaded" });
@@ -50,7 +84,7 @@ class MCQController {
             if (content.length > 30000) {
                 content = content.substring(0, 30000); // Temporary limit for basic version
             }
-            const mcqs = await generator_service_1.generatorService.generateMCQs(content, count || 5, difficulty || "MEDIUM");
+            const mcqs = await generator_service_1.generatorService.generateMCQs(content, count, difficulty);
             res.json({ success: true, mcqs });
         }
         catch (error) {

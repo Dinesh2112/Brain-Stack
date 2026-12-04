@@ -3,7 +3,6 @@
 import React, { useState } from 'react';
 import axios from 'axios';
 import {
-    FileText,
     Globe,
     Search,
     Upload,
@@ -16,7 +15,8 @@ import {
     ArrowRight,
     Layout,
     Timer,
-    ChevronDown
+    ChevronDown,
+    Lock
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useDropzone } from 'react-dropzone';
@@ -36,9 +36,11 @@ if (!API_BASE.endsWith('/api/mcq')) {
 
 interface GeneratorProps {
     onMCQsGenerated: (mcqs: MCQ[], durationMinutes: number) => void;
+    isAuthenticated: boolean;
+    onRequireAuth: () => void;
 }
 
-export const Generator: React.FC<GeneratorProps> = ({ onMCQsGenerated }) => {
+export const Generator: React.FC<GeneratorProps> = ({ onMCQsGenerated, isAuthenticated, onRequireAuth }) => {
     const [mode, setMode] = useState<GeneratorMode>('TOPIC');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -69,21 +71,41 @@ export const Generator: React.FC<GeneratorProps> = ({ onMCQsGenerated }) => {
     });
 
     const handleGenerate = async () => {
+        const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+        if (!isAuthenticated || !token) {
+            onRequireAuth();
+            return;
+        }
+
         setLoading(true);
         setError(null);
         try {
+            const authHeaders = {
+                Authorization: `Bearer ${token}`,
+            };
+
             let response;
             if (mode === 'TOPIC') {
-                response = await axios.post(`${API_BASE}/generate-topic`, { topic, difficulty, count: qCount });
+                response = await axios.post(
+                    `${API_BASE}/generate-topic`,
+                    { topic, difficulty, count: qCount },
+                    { headers: authHeaders }
+                );
             } else if (mode === 'URL') {
-                response = await axios.post(`${API_BASE}/generate-url`, { url, difficulty, count: qCount });
+                response = await axios.post(
+                    `${API_BASE}/generate-url`,
+                    { url, difficulty, count: qCount },
+                    { headers: authHeaders }
+                );
             } else {
                 if (!file) throw new Error("Please upload a file");
                 const formData = new FormData();
                 formData.append('file', file);
                 formData.append('difficulty', difficulty);
                 formData.append('count', String(qCount));
-                response = await axios.post(`${API_BASE}/generate-file`, formData);
+                response = await axios.post(`${API_BASE}/generate-file`, formData, {
+                    headers: authHeaders,
+                });
             }
 
             if (response.data.success) {
@@ -91,8 +113,22 @@ export const Generator: React.FC<GeneratorProps> = ({ onMCQsGenerated }) => {
             } else {
                 throw new Error(response.data.error || "Generation failed");
             }
-        } catch (err: any) {
-            setError(err?.response?.data?.error || err.message || "An error occurred");
+        } catch (err: unknown) {
+            if (axios.isAxiosError(err)) {
+                if (err.response?.status === 401) {
+                    localStorage.removeItem('token');
+                    localStorage.removeItem('user');
+                    window.dispatchEvent(new Event('auth-change'));
+                    setError("Please sign in to generate a practice test.");
+                    onRequireAuth();
+                } else {
+                    setError((err.response?.data as { error?: string } | undefined)?.error || err.message || "An error occurred");
+                }
+            } else if (err instanceof Error) {
+                setError(err.message || "An error occurred");
+            } else {
+                setError("An error occurred");
+            }
             console.error(err);
         } finally {
             setLoading(false);
@@ -192,6 +228,7 @@ export const Generator: React.FC<GeneratorProps> = ({ onMCQsGenerated }) => {
                                         {...getRootProps()}
                                         className={cn(
                                             "border-2 border-dashed rounded-2xl p-12 text-center transition-all cursor-pointer bg-black/40 border-white/10 hover:border-[#FFB00033] hover:bg-black/60",
+                                            isDragActive ? "border-[#FFB000] bg-[#FFB00010]" : "",
                                             file ? "border-[#FFB00080] bg-[#FFB00005]" : ""
                                         )}
                                     >
@@ -309,12 +346,36 @@ export const Generator: React.FC<GeneratorProps> = ({ onMCQsGenerated }) => {
                         </motion.div>
                     )}
 
+                    {!isAuthenticated && (
+                        <div className="p-4 bg-[#FFB0000d] border border-[#FFB00033] rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <div className="flex items-center gap-3">
+                                <Lock className="w-4 h-4 text-[#FFB000] shrink-0" />
+                                <p className="text-[11px] font-bold uppercase tracking-wider text-gray-200">
+                                    Sign in required to generate and start quizzes
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={onRequireAuth}
+                                className="px-4 py-2 rounded-lg bg-[#FFB000] text-black text-[10px] font-black uppercase tracking-widest hover:brightness-110 transition-all shrink-0"
+                            >
+                                Log In / Sign Up
+                            </button>
+                        </div>
+                    )}
+
                     <button
                         onClick={handleGenerate}
-                        disabled={loading || (mode === 'TOPIC' && !topic) || (mode === 'URL' && !url) || (mode === 'FILE' && !file)}
+                        disabled={loading || (isAuthenticated && ((mode === 'TOPIC' && !topic) || (mode === 'URL' && !url) || (mode === 'FILE' && !file)))}
                         className="premium-button primary w-full flex items-center justify-center gap-4 py-5"
                     >
-                        {loading ? (
+                        {!isAuthenticated ? (
+                            <>
+                                <Lock className="w-5 h-5 text-black" />
+                                <span className="text-base sm:text-xl uppercase font-black tracking-tighter text-black">Sign In to Generate Test</span>
+                                <ArrowRight className="w-4 h-4 sm:w-5 sm:h-5 text-black group-hover:translate-x-2 transition-transform" />
+                            </>
+                        ) : loading ? (
                             <>
                                 <Loader2 className="w-6 h-6 animate-spin text-black" />
                                 <span className="text-black uppercase font-black tracking-[0.2em]">Crafting your test...</span>

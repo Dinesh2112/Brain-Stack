@@ -1,12 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Sparkles,
-
-  BookOpen,
-  Zap,
   ShieldCheck,
   Cpu,
   Layers,
@@ -21,27 +18,52 @@ import { ResultsView } from '../components/ResultsView';
 import { AIGlow } from '../components/AIGlow';
 import { AuthModal } from '../components/AuthModal';
 import { MCQ } from '../types/mcq';
-import { useEffect } from 'react';
+
+interface AuthUser {
+  id?: string;
+  email?: string;
+  name?: string;
+}
+
+const subscribeToStorage = (callback: () => void) => {
+  window.addEventListener('storage', callback);
+  window.addEventListener('auth-change', callback);
+  return () => {
+    window.removeEventListener('storage', callback);
+    window.removeEventListener('auth-change', callback);
+  };
+};
+
+const getUserSnapshot = () => localStorage.getItem('user');
+const getTokenSnapshot = () => localStorage.getItem('token');
+const getServerSnapshot = () => null;
 
 export default function Home() {
   const [view, setView] = useState<'IDLE' | 'QUIZ' | 'RESULTS'>('IDLE');
   const [mcqs, setMcqs] = useState<MCQ[]>([]);
   const [results, setResults] = useState<{ finalMcqs: MCQ[], totalTime: number } | null>(null);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
-  const [user, setUser] = useState<any>(null);
 
-  useEffect(() => {
-    const savedUser = localStorage.getItem('user');
-    if (savedUser) {
-      setUser(JSON.parse(savedUser));
+  const rawUser = useSyncExternalStore(subscribeToStorage, getUserSnapshot, getServerSnapshot);
+  const token = useSyncExternalStore(subscribeToStorage, getTokenSnapshot, getServerSnapshot);
+  const user = useMemo<AuthUser | null>(() => {
+    if (!rawUser) return null;
+    try {
+      return JSON.parse(rawUser) as AuthUser;
+    } catch {
+      return null;
     }
-  }, []);
+  }, [rawUser]);
+
+  const isAuthenticated = Boolean(user && token);
 
   const handleLogout = () => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
-    setUser(null);
-    window.location.reload();
+    window.dispatchEvent(new Event('auth-change'));
+    setView('IDLE');
+    setMcqs([]);
+    setResults(null);
   };
 
   useEffect(() => {
@@ -51,6 +73,10 @@ export default function Home() {
   const [quizDuration, setQuizDuration] = useState(10); // Minutes
 
   const startQuiz = (generatedMcqs: MCQ[], durationMinutes: number) => {
+    if (!isAuthenticated) {
+      setIsAuthOpen(true);
+      return;
+    }
     setMcqs(generatedMcqs);
     setQuizDuration(durationMinutes);
     setView('QUIZ');
@@ -95,7 +121,7 @@ export default function Home() {
 
 
           <div className="flex items-center gap-2 md:gap-4">
-            {user ? (
+            {isAuthenticated && user ? (
               <div className="flex items-center gap-3 md:gap-6">
                 <div className="hidden sm:flex flex-col items-end">
                   <span className="text-[8px] md:text-[10px] font-black uppercase tracking-widest text-gray-500">Authorized</span>
@@ -117,7 +143,7 @@ export default function Home() {
                   Log In
                 </button>
                 <button
-                  onClick={() => document.getElementById('generator')?.scrollIntoView({ behavior: 'smooth' })}
+                  onClick={() => setIsAuthOpen(true)}
                   className="premium-button primary shrink-0"
                 >
                   <span className="hidden sm:inline">Start Now</span>
@@ -175,7 +201,11 @@ export default function Home() {
 
               <div id="generator" className="relative">
                 <div className="absolute inset-0 bg-gradient-to-b from-transparent via-[#FFB0000a] to-transparent pointer-events-none" />
-                <Generator onMCQsGenerated={startQuiz} />
+                <Generator
+                  onMCQsGenerated={startQuiz}
+                  isAuthenticated={isAuthenticated}
+                  onRequireAuth={() => setIsAuthOpen(true)}
+                />
               </div>
 
               {/* Bento Grid Features */}
@@ -186,13 +216,13 @@ export default function Home() {
                     <Layers className="w-40 h-40 text-[#FFB000]" />
                   </div>
                   <h4 className="text-2xl font-black mb-2">Deep Learning</h4>
-                  <p className="text-gray-300 text-sm leading-relaxed">Our AI doesn't just scan; it understands. It creates questions that truly test your knowledge and logic.</p>
+                  <p className="text-gray-300 text-sm leading-relaxed">Our AI doesn&apos;t just scan; it understands. It creates questions that truly test your knowledge and logic.</p>
                 </div>
 
                 <div className="glass-card p-10 border-b-2 border-b-[#00f0ff80]">
                   <Globe className="w-8 h-8 text-[#00f0ff] mb-6" />
                   <h4 className="text-xl font-bold mb-2">Website Scanner</h4>
-                  <p className="text-sm text-gray-200 leading-relaxed">Paste any article or link. We'll automatically turn it into a test.</p>
+                  <p className="text-sm text-gray-200 leading-relaxed">Paste any article or link. We&apos;ll automatically turn it into a test.</p>
                 </div>
 
                 <div className="glass-card p-10 border-b-2 border-b-purple-500/50">
@@ -277,8 +307,8 @@ export default function Home() {
                       <span className="text-gradient">Precision & Scale.</span>
                     </h2>
                     <p className="text-gray-200 text-lg font-medium leading-relaxed max-w-xl">
-                      BRAINSTACK.AI isn't just a wrapper. It's a multi-layered neural engine designed to solve the "Hallucination Problem" in AI-generated assessments. By combining symbolic parsing with large language models, we ensure academic-grade accuracy.
-                    </p>@
+                      BRAINSTACK.AI isn&apos;t just a wrapper. It&apos;s a multi-layered neural engine designed to solve the &quot;Hallucination Problem&quot; in AI-generated assessments. By combining symbolic parsing with large language models, we ensure academic-grade accuracy.
+                    </p>
 
                     <div className="grid grid-cols-2 gap-6">
                       <div className="p-6 rounded-2xl bg-white/[0.03] border border-white/[0.05]">
@@ -346,7 +376,7 @@ export default function Home() {
           )}
 
 
-          {view === 'QUIZ' && (
+          {view === 'QUIZ' && isAuthenticated && (
             <motion.div
               key="quiz"
               initial={{ opacity: 0, scale: 0.98 }}
@@ -362,7 +392,7 @@ export default function Home() {
             </motion.div>
           )}
 
-          {view === 'RESULTS' && results && (
+          {view === 'RESULTS' && isAuthenticated && results && (
             <motion.div
               key="results"
               initial={{ opacity: 0, y: 20 }}
@@ -372,7 +402,13 @@ export default function Home() {
               <ResultsView
                 finalMcqs={results.finalMcqs}
                 totalTime={results.totalTime}
-                onRestart={() => setView('QUIZ')}
+                onRestart={() => {
+                  if (!isAuthenticated) {
+                    setIsAuthOpen(true);
+                    return;
+                  }
+                  setView('QUIZ');
+                }}
                 onGoHome={goHome}
               />
             </motion.div>

@@ -8,19 +8,19 @@ const generative_ai_1 = require("@google/generative-ai");
 const dotenv_1 = __importDefault(require("dotenv"));
 dotenv_1.default.config();
 const genAI = new generative_ai_1.GoogleGenerativeAI(process.env.GEMINI_API_KEY || "");
-const PRIMARY_MODEL = "gemini-1.5-flash";
+const PRIMARY_MODEL = "gemini-2.5-flash";
+const FALLBACK_MODEL = "gemini-2.0-flash";
 class GeminiService {
     model;
-    getModel() {
-        if (this.model)
-            return this.model;
+    getModel(useFallback = false) {
         const apiKey = process.env.GEMINI_API_KEY;
         if (!apiKey) {
             console.error("[GEMINI] CRITICAL: GEMINI_API_KEY is missing from environment.");
             throw new Error("AI Service configuration missing.");
         }
-        this.model = genAI.getGenerativeModel({ model: PRIMARY_MODEL });
-        console.log(`[GEMINI] Service initialized with model: ${PRIMARY_MODEL}`);
+        const modelName = useFallback ? FALLBACK_MODEL : PRIMARY_MODEL;
+        this.model = genAI.getGenerativeModel({ model: modelName });
+        console.log(`[GEMINI] Service initialized with model: ${modelName}`);
         return this.model;
     }
     constructor() {
@@ -29,7 +29,6 @@ class GeminiService {
     chunkContent(content, maxLen = 20000) {
         if (content.length <= maxLen)
             return content;
-        // Basic strategy: Take the first part, middle part and end part to get a decent coverage
         const third = Math.floor(maxLen / 3);
         const start = content.substring(0, third);
         const mid = content.substring(content.length / 2 - third / 2, content.length / 2 + third / 2);
@@ -37,8 +36,10 @@ class GeminiService {
         return `${start}\n...[truncated]...\n${mid}\n...[truncated]...\n${end}`;
     }
     async generateMCQs(content, count = 5, difficulty = "MEDIUM", retryCount = 2) {
-        const activeModel = this.getModel();
-        console.log(`[GEMINI] Generating MCQs with model: ${activeModel.model}...`);
+        // Use the current model or initialize it
+        const useFallback = retryCount === 0;
+        const currentModel = this.model || this.getModel(useFallback);
+        console.log(`[GEMINI] Generating MCQs with model: ${useFallback ? FALLBACK_MODEL : PRIMARY_MODEL}...`);
         const processedContent = this.chunkContent(content);
         const prompt = `
       You are an expert educational AI specialized in ${difficulty} level assessments. 
@@ -66,10 +67,9 @@ class GeminiService {
       ]
     `;
         try {
-            const result = await this.model.generateContent(prompt);
+            const result = await currentModel.generateContent(prompt);
             const response = await result.response;
             const text = response.text();
-            // Clean the response (sometimes Gemini adds json blocks)
             const jsonMatch = text.match(/\[.*\]/s);
             if (!jsonMatch) {
                 throw new Error("Invalid response format from AI");
@@ -77,17 +77,21 @@ class GeminiService {
             return JSON.parse(jsonMatch[0]);
         }
         catch (error) {
+            // Handle 404 by switching model
+            if (error.status === 404 || error.message.includes("404") || error.message.includes("not found")) {
+                console.warn(`[GEMINI] Model ${PRIMARY_MODEL} not found. Retrying with fallback...`);
+                this.model = this.getModel(true); // Switch to fallback
+                if (retryCount > 0) {
+                    return this.generateMCQs(content, count, difficulty, retryCount - 1);
+                }
+            }
             // Retry logic for 503 / Service Unavailable
             if (retryCount > 0 && (error.message.includes("503") || error.message.includes("Service Unavailable") || error.message.includes("overloaded"))) {
                 console.warn(`[GEMINI] Service busy, retrying... (${retryCount} retries left)`);
-                await new Promise(resolve => setTimeout(resolve, 2000)); // Wait 2s
+                await new Promise(resolve => setTimeout(resolve, 2000));
                 return this.generateMCQs(content, count, difficulty, retryCount - 1);
             }
-            console.error("Gemini Error Details:", {
-                message: error.message,
-                stack: error.stack,
-                details: error.response?.data || error
-            });
+            console.error("Gemini Error Details:", error);
             throw new Error(`Failed to generate MCQs: ${error.message}`);
         }
     }
