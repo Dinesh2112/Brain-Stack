@@ -2,6 +2,7 @@ import PDFParser from 'pdf2json';
 import mammoth from 'mammoth';
 import axios from 'axios';
 import * as cheerio from 'cheerio';
+import { localAIService } from './local-ai.service';
 
 export class ParserService {
     private safeDecode(token: string): string {
@@ -13,6 +14,16 @@ export class ParserService {
     }
 
     async parsePDF(buffer: Buffer): Promise<string> {
+        // Prefer Hybrid PyMuPDF + PaddleOCR service when available (supports scanned PDFs)
+        try {
+            const aiText = await localAIService.parsePDF(buffer);
+            if (aiText.trim().length > 0) {
+                return aiText;
+            }
+        } catch (err: any) {
+            console.warn(`[PARSER] AI OCR service unavailable (${err?.message}), falling back to pdf2json...`);
+        }
+
         return new Promise((resolve, reject) => {
             const pdfParser = new PDFParser();
 

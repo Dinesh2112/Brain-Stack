@@ -41,6 +41,7 @@ const pdf2json_1 = __importDefault(require("pdf2json"));
 const mammoth_1 = __importDefault(require("mammoth"));
 const axios_1 = __importDefault(require("axios"));
 const cheerio = __importStar(require("cheerio"));
+const local_ai_service_1 = require("./local-ai.service");
 class ParserService {
     safeDecode(token) {
         try {
@@ -51,6 +52,16 @@ class ParserService {
         }
     }
     async parsePDF(buffer) {
+        // Prefer Hybrid PyMuPDF + PaddleOCR service when available (supports scanned PDFs)
+        try {
+            const aiText = await local_ai_service_1.localAIService.parsePDF(buffer);
+            if (aiText.trim().length > 0) {
+                return aiText;
+            }
+        }
+        catch (err) {
+            console.warn(`[PARSER] AI OCR service unavailable (${err?.message}), falling back to pdf2json...`);
+        }
         return new Promise((resolve, reject) => {
             const pdfParser = new pdf2json_1.default();
             pdfParser.on("pdfParser_dataError", (errData) => reject(new Error(errData?.parserError || "Failed to parse PDF")));

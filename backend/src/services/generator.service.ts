@@ -1,6 +1,7 @@
 import { geminiService, MCQ } from './gemini.service';
 import { openAIService } from './openai.service';
 import { groqService } from './groq.service';
+import { localAIService } from './local-ai.service';
 import { mockService } from './mock.service';
 import prisma from './prisma.service';
 import crypto from 'crypto';
@@ -12,7 +13,7 @@ export class GeneratorService {
         return hash;
     }
 
-    async generateMCQs(content: string, count: number = 5, difficulty: string = "MEDIUM"): Promise<MCQ[]> {
+    async generateMCQs(content: string, count: number = 5, difficulty: string = "MEDIUM", topicHint?: string): Promise<MCQ[]> {
         const cacheKey = this.generateCacheKey(content, difficulty);
 
         // --- LAYER 0: PERSISTENT CACHE (Speed & Cost Optimization) ---
@@ -59,6 +60,15 @@ export class GeneratorService {
             if (mcqs?.length > 0) return await this.persistAndReturn(cacheKey, difficulty, mcqs);
         } catch (e: any) {
             console.error(`[GENERATOR] Strategy 3 (Groq) Failed: ${e.message}`);
+        }
+
+        // Strategy 4: Local Python AI Service (Wikipedia RAG + ONNX Embeddings + NLP)
+        try {
+            console.log("[GENERATOR] Attempting Strategy 4: Local AI Microservice (RAG + Embeddings)...");
+            const mcqs = await localAIService.generateMCQs(content, count, difficulty, topicHint);
+            if (mcqs?.length > 0) return await this.persistAndReturn(cacheKey, difficulty, mcqs);
+        } catch (e: any) {
+            console.error(`[GENERATOR] Strategy 4 (Local AI) Failed: ${e.message}`);
         }
 
         // --- LAYER INFINITY: GLOBAL FAILSAFE (Mock Backup) ---

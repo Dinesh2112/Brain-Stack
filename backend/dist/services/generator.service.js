@@ -7,6 +7,7 @@ exports.generatorService = exports.GeneratorService = void 0;
 const gemini_service_1 = require("./gemini.service");
 const openai_service_1 = require("./openai.service");
 const groq_service_1 = require("./groq.service");
+const local_ai_service_1 = require("./local-ai.service");
 const mock_service_1 = require("./mock.service");
 const prisma_service_1 = __importDefault(require("./prisma.service"));
 const crypto_1 = __importDefault(require("crypto"));
@@ -16,7 +17,7 @@ class GeneratorService {
         const hash = crypto_1.default.createHash('sha256').update(content + difficulty).digest('hex');
         return hash;
     }
-    async generateMCQs(content, count = 5, difficulty = "MEDIUM") {
+    async generateMCQs(content, count = 5, difficulty = "MEDIUM", topicHint) {
         const cacheKey = this.generateCacheKey(content, difficulty);
         // --- LAYER 0: PERSISTENT CACHE (Speed & Cost Optimization) ---
         try {
@@ -63,6 +64,16 @@ class GeneratorService {
         }
         catch (e) {
             console.error(`[GENERATOR] Strategy 3 (Groq) Failed: ${e.message}`);
+        }
+        // Strategy 4: Local Python AI Service (Wikipedia RAG + ONNX Embeddings + NLP)
+        try {
+            console.log("[GENERATOR] Attempting Strategy 4: Local AI Microservice (RAG + Embeddings)...");
+            const mcqs = await local_ai_service_1.localAIService.generateMCQs(content, count, difficulty, topicHint);
+            if (mcqs?.length > 0)
+                return await this.persistAndReturn(cacheKey, difficulty, mcqs);
+        }
+        catch (e) {
+            console.error(`[GENERATOR] Strategy 4 (Local AI) Failed: ${e.message}`);
         }
         // --- LAYER INFINITY: GLOBAL FAILSAFE (Mock Backup) ---
         console.warn("[GENERATOR] CRITICAL: All AI Neural Paths Exhausted. Deploying Mock Engine.");

@@ -32,7 +32,7 @@ class MCQController {
         const { topic, difficulty, count } = parsed.data;
         try {
             const content = `The topic is ${topic}. Please generate accurate and high-quality MCQs covering key concepts, definitions, and applications related to this topic.`;
-            const mcqs = await generator_service_1.generatorService.generateMCQs(content, count, difficulty);
+            const mcqs = await generator_service_1.generatorService.generateMCQs(content, count, difficulty, topic);
             res.json({ success: true, mcqs });
         }
         catch (error) {
